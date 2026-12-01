@@ -1,0 +1,67 @@
+name: nifi-polling-test
+
+services:
+  postgres:
+    image: postgres:latest
+    container_name: npt-postgres
+    environment:
+      POSTGRES_DB: public
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: hub1234
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub -d public"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  nifi:
+    build: ./docker/nifi
+    image: npt-nifi:2.13.0
+    container_name: npt-nifi
+    hostname: nifi
+    environment:
+      SINGLE_USER_CREDENTIALS_USERNAME: admin
+      SINGLE_USER_CREDENTIALS_PASSWORD: adminadmin1234
+      NIFI_WEB_PROXY_HOST: "localhost:8443,nifi:8443"
+      NIFI_JVM_HEAP_INIT: 512m
+      NIFI_JVM_HEAP_MAX: 1g
+    ports:
+      - "8443:8443"   # NiFi UI (https://localhost:8443/nifi)
+      - "8081:8081"   # 수집 엔드포인트 (HandleHttpRequest, POST /ingest)
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # NiFi REST API 로 플로우(프로세스 그룹)를 만들고 시작시킨 뒤 종료된다.
+  nifi-provisioner:
+    image: python:3.13-alpine
+    container_name: npt-nifi-provisioner
+    environment:
+      NIFI_URL: https://nifi:8443/nifi-api
+      NIFI_USERNAME: admin
+      NIFI_PASSWORD: adminadmin1234
+      DB_URL: jdbc:postgresql://postgres:5432/public
+      DB_USER: hub
+      DB_PASSWORD: hub1234
+    volumes:
+      - ./docker/nifi-provisioner:/app:ro
+    command: ["python", "-u", "/app/provision.py"]
+    depends_on:
+      - nifi
+
+  app:
+    build: .
+    image: npt-app:latest
+    container_name: npt-app
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/public
+      SPRING_DATASOURCE_USERNAME: hub
+      SPRING_DATASOURCE_PASSWORD: hub1234
+    depends_on:
+      postgres:
+        condition: service_healthy

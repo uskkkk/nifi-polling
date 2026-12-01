@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: nifi-polling-test
+  datasource:
+    url: jdbc:postgresql://localhost:5432/public
+    username: hub
+    password: hub1234
+    hikari:
+      maximum-pool-size: 10
+
+app:
+  # 원천 적재 완료(실행 상태 03/04) 알림. hub.notify_execution_loaded 트리거의 채널과 같아야 함
+  listen-channel: axhub_execution_loaded
+  # 검증 완료 알림 (payload = execution_id). NiFi 가 LISTEN 해서 대기 중인 POST 에 응답한다
+  done-channel: axhub_validate_done
+  # getNotifications() 블로킹 대기 시간
+  listen-timeout: 1s
+  # LISTEN 커넥션이 끊겼을 때 재연결 대기 시간
+  reconnect-delay: 5s
+
+logging:
+  level:
+    com.nifi.polling: INFO
